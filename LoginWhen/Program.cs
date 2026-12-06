@@ -30,7 +30,7 @@ class Program
         return "";
     }
 
-    static void Main(string[] args)
+    static int Main(string[] args)
     {
         CmdLineArgs cmdLineArgs = new();
         CmdLineArgs.Operation op = cmdLineArgs.Parse(args);
@@ -62,7 +62,15 @@ class Program
                     break;
 
                 case CmdLineArgs.Operation.RegisterLogTasks:
-                    LockLog.RegisterLogTasks(output);
+                    if (!cmdLineArgs.AllowElevation && !ElevationUtility.IsElevated)
+                    {
+                        throw new UnauthorizedAccessException("Registering log tasks requires administrator privileges.");
+                    }
+                    LockLog.RegisterLogTasks(output, cmdLineArgs.UserSid, cmdLineArgs.UserName, cmdLineArgs.LogFilePath);
+                    break;
+
+                case CmdLineArgs.Operation.LogSecurityEvents:
+                    new LockLog(cmdLineArgs.LogFilePath, cmdLineArgs.UserSid).LogSecurityEvents();
                     break;
 
                 case CmdLineArgs.Operation.None:
@@ -87,7 +95,9 @@ class Program
             {
                 errorOutput.WriteLine(err);
             }
+            return 1;
         }
+        return 0;
     }
 
     private static void RunNormal(CmdLineArgs cmdLineArgs, TextWriter output, TextWriter errorOutput)
@@ -130,7 +140,7 @@ class Program
             {
                 try
                 {
-                    eventCollector.CollectSecurity();
+                    eventCollector.CollectSecurityLock();
                 }
                 catch (UnauthorizedAccessException)
                 when (cmdLineArgs.AllowElevation && !ElevationUtility.IsElevated)
@@ -175,6 +185,8 @@ class Program
                 errors.Add(err);
             }
         }
+
+        events = new EventDeduplication().Filter(events);
 
         if (cmdLineArgs.DoJsonOutput)
         {

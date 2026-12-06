@@ -51,9 +51,11 @@ $workflows = gh workflow list -R $repo --all --json name,id | ConvertFrom-Json |
 Write-Host "Found $($workflows.Count) workflows"
 
 $runs = $workflows | ForEach-Object { gh run list -R $Repo -w ($_.id) --status success --branch main --limit 1 --json workflowDatabaseId,workflowName,createdAt,url,databaseId,headSha,number | ConvertFrom-Json }
+Write-Host "Found $($runs.Count) runs"
 
 $runArtifacts = $runs | Select-Object -First 200 | ForEach-Object { gh api "repos/$Repo/actions/runs/$($_.databaseId)/artifacts" | ConvertFrom-Json | Select-Object -ExpandProperty artifacts }
 Write-Host "Found $($runArtifacts.Count) artifacts from build runs"
+
 $workflowRunsWithArtifacts = $runArtifacts | Select-Object -ExpandProperty workflow_run | Select-Object -ExpandProperty id
 $workflowsWithArtifacts = $runs | Where-Object databaseId -in $workflowRunsWithArtifacts | Select-Object -ExpandProperty workflowDatabaseId -Unique
 
@@ -68,6 +70,13 @@ $selectedAssets = $assets | Group-Object -Property name | ForEach-Object { $_.Gr
 Write-Host "Selected Assets:"
 $selectedAssets | Format-Table -Property name,version,src
 
-$selectedAssets | Select-Object -First 1 | ForEach-Object { Write-Host "Download: $($_.filename)"; Invoke-WebRequest -Uri $_.url -OutFile (Join-Path $outputDir $_.filename) }
+$ghToken = (gh auth token 2>$null)
+$headers = @{}
+$headers['Authorization'] = "Bearer $($ghToken.Trim())"
+
+$selectedAssets | ForEach-Object {
+    Write-Host "Download: $($_.filename)";
+    Invoke-WebRequest -Uri $_.url -OutFile (Join-Path $outputDir $_.filename) -Headers $headers
+}
 
 Write-Host "done."

@@ -13,7 +13,11 @@
 #include <cwctype>
 #include <string>
 
+bool g_cmdFallback = false;
+bool g_quiet = false;
+
 void CmdLineSplitter(wchar_t *& cmdLine, wchar_t *& toolCmdLineArgs);
+bool ParseToolCmdLineArgs(const wchar_t* args);
 
 int __stdcall wWinMain(
 	_In_ HINSTANCE hInstance,
@@ -24,6 +28,16 @@ int __stdcall wWinMain(
 {
 	wchar_t *toolCmdLineArgs = nullptr;
 	CmdLineSplitter(lpCmdLine, toolCmdLineArgs);
+
+	if (toolCmdLineArgs != nullptr)
+	{
+		const bool parseSucc = ParseToolCmdLineArgs(toolCmdLineArgs);
+		if (!parseSucc && !g_quiet)
+		{
+			MessageBoxW(NULL, L"Failed to parse tool command line arguments", L"StartPwsh", MB_ICONERROR | MB_OK);
+			return 1;
+		}
+	}
 
 	std::wstring cmdLine;
 	cmdLine += L"pwsh.exe";
@@ -53,18 +67,28 @@ int __stdcall wWinMain(
 		&si, // startupInfo
 		&pi); // processInfo
 
-	if (!succ)
+	if (!succ && g_cmdFallback)
 	{
 		// failed to start powershell
-
 		// TODO
 
+	}
+
+	if (!succ && !g_quiet)
+	{
+		MessageBoxW(
+			NULL,
+			g_cmdFallback
+			? L"Failed to start powershell or cmd fallback"
+			: L"Failed to start powershell",
+			L"StartPwsh",
+			MB_ICONERROR | MB_OK);
 	}
 
 	CloseHandle(pi.hProcess);
 	CloseHandle(pi.hThread);
 
-	return 0;
+	return succ;
 }
 
 void CmdLineSplitter(wchar_t*& cmdLine, wchar_t*& toolCmdLineArgs)
@@ -125,4 +149,26 @@ void CmdLineSplitter(wchar_t*& cmdLine, wchar_t*& toolCmdLineArgs)
 	}
 
 	// nothing matched. keep as is.
+}
+
+bool ParseToolCmdLineArgs(const wchar_t* args)
+{
+	std::wstring argsStr{ args };
+	for(wchar_t& c : argsStr)
+	{
+		c = std::towlower(c);
+	}
+
+	if (argsStr.find(L"-quiet") != std::wstring::npos)
+	{
+		g_quiet = true;
+	}
+
+	if (argsStr.find(L"-cmd-fallback") != std::wstring::npos)
+	{
+		g_cmdFallback = true;
+	}
+
+	// not implemented
+	return true;
 }

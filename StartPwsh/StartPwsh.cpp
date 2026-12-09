@@ -40,7 +40,7 @@ int __stdcall wWinMain(
 	}
 
 	std::wstring cmdLine;
-	cmdLine += L"pwsh.exe";
+	cmdLine = L"pwsh.exe";
 
 	if (lpCmdLine != nullptr && lpCmdLine[0] != 0)
 	{
@@ -70,8 +70,29 @@ int __stdcall wWinMain(
 	if (!succ && g_cmdFallback)
 	{
 		// failed to start powershell
-		// TODO
+		cmdLine = L"cmd.exe";
 
+		if (lpCmdLine != nullptr && lpCmdLine[0] != 0)
+		{
+			cmdLine += L" ";
+			cmdLine += lpCmdLine;
+		}
+
+		ZeroMemory(&si, sizeof(si));
+		si.cb = sizeof(si);
+		ZeroMemory(&pi, sizeof(pi));
+
+		succ = CreateProcessW(
+			NULL, // app; use NULL and specify app as first arg in `cmdline` to trigger search behavior
+			const_cast<wchar_t*>(cmdLine.c_str()), // cmdline
+			NULL, // procAttr
+			NULL, // threadAttr
+			FALSE, // inheritHandles
+			0, // creationFlags
+			NULL, // env
+			NULL, // curDir
+			&si, // startupInfo
+			&pi); // processInfo
 	}
 
 	if (!succ && !g_quiet)
